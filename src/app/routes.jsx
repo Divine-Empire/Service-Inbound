@@ -17,12 +17,13 @@ const CalibrationWhatsapp = lazy(() => import("../pages/CalibrationWhatsapp/Cali
 const MachineHandover = lazy(() => import("../pages/MachineHandover/MachineHandover"));
 const CancelledTickets = lazy(() => import("../pages/Cancelled_Tickets/Cancelled_Tickets"));
 const Report = lazy(() => import("../pages/Report/Report"));
-const Settings = lazy(() => import("../pages/Master/Settings"));
 const MasterDropdown = lazy(() => import("../pages/Master/DropdownMaster"));
 const MasterCompany = lazy(() => import("../pages/Master/CompanyDetails"));
 const MasterSections = lazy(() => import("../pages/Master/MasterSections"));
 const TatConfig = lazy(() => import("../pages/Master/tat-config"));
 
+// Page-access guard: key = `name` of the matching entry in config/navigation.js.
+const guard = (name, element) => <ProtectedRoute pageKey={name}>{element}</ProtectedRoute>;
 const admin = (element) => <ProtectedRoute requiredRole="admin">{element}</ProtectedRoute>;
 
 export default function AppRoutes() {
@@ -38,26 +39,26 @@ export default function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Dashboard />} />
-        <Route path="tickets" element={<Tickets />} />
-        <Route path="machine-received" element={<MachineReceived />} />
-        <Route path="quotation" element={<Quotation />} />
-        <Route path="followup" element={<FollowUp />} />
-        <Route path="crm-verification" element={<CrmVerification />} />
-        <Route path="invoice" element={<Invoice />} />
-        <Route path="calibration" element={<Calibration />} />
+        <Route index element={guard("Dashboard", <Dashboard />)} />
+        <Route path="tickets" element={guard("Ticket-and-Enquiry", <Tickets />)} />
+        <Route path="machine-received" element={guard("Machine Received", <MachineReceived />)} />
+        <Route path="quotation" element={guard("Quotation", <Quotation />)} />
+        <Route path="followup" element={guard("Follow-Up", <FollowUp />)} />
+        <Route path="crm-verification" element={guard("CRM Verification", <CrmVerification />)} />
+        <Route path="invoice" element={guard("Invoice", <Invoice />)} />
+        <Route path="calibration" element={guard("Calibration", <Calibration />)} />
         <Route path="whatsapp" element={admin(<CalibrationWhatsapp />)} />
-        <Route path="machine-handover" element={<MachineHandover />} />
-        <Route path="cancel" element={<CancelledTickets />} />
-        <Route path="report" element={<Report />} />
+        <Route path="machine-handover" element={guard("Spare Dispatch Details", <MachineHandover />)} />
+        <Route path="cancel" element={guard("Cancel", <CancelledTickets />)} />
+        <Route path="report" element={guard("Report", <Report />)} />
         <Route path="master" element={<Navigate to="/master/dropdown" replace />} />
         <Route path="master/dropdown" element={admin(<MasterDropdown />)} />
         <Route path="master/company" element={admin(<MasterCompany />)} />
         <Route path="master/items" element={admin(<MasterSections section="items" />)} />
-        <Route path="master/engineers" element={admin(<MasterSections section="engineers" />)} />
+        <Route path="master/engineers" element={<Navigate to="/master" replace />} />
         <Route path="master/tat" element={admin(<TatConfig />)} />
         <Route path="tat-config" element={<Navigate to="/master/tat" replace />} />
-        <Route path="settings" element={admin(<Settings />)} />
+        <Route path="settings" element={<Navigate to="/" replace />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
