@@ -1,11 +1,10 @@
 import { supabase } from "./client";
 
-// Single source of truth for engineer names across the app: engineers are added/removed
-// exclusively from Master > Engineer Contacts, which also holds their phone number, email and
-// bank details. Every page that needs engineer names calls this.
+// Single source of truth for engineer dropdowns: public.engineer_list (view) = logins whose role is
+// Engineer (any system) and who can log in. Changing a user's role or disabling them updates it.
 export async function fetchEngineerNames() {
   const { data, error } = await supabase
-    .from("sss_engineer_contacts")
+    .from("engineer_list")
     .select("engineer_name")
     .order("engineer_name", { ascending: true });
 
@@ -13,10 +12,10 @@ export async function fetchEngineerNames() {
   return [...new Set((data || []).map((r) => r.engineer_name))].filter(Boolean);
 }
 
-// Engineer name + WhatsApp number pairs from Master > Engineer List, for dropdowns that need both.
+// Engineer name + WhatsApp number pairs (same engineer_list view), for dropdowns that need both.
 export async function fetchEngineerContacts() {
   const { data, error } = await supabase
-    .from("sss_engineer_contacts")
+    .from("engineer_list")
     .select("engineer_name, phone_number")
     .order("engineer_name", { ascending: true });
 
