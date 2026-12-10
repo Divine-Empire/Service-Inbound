@@ -20,6 +20,8 @@ import { fetchItemNameSample, searchItemNames } from "../../lib/supabase/items";
 import { MultiSelect } from "../../components/ui/multi-select";
 import { enquiryTypeList } from "../../lib/enquiryType";
 import { machineList } from "../../lib/machines";
+import { normCrm, fetchCrmNames, fetchSalesCrmNames } from "../../lib/crm";
+import useAuthStore from "../../store/authStore";
 
 const EMPTY_FORM = {
   clientType: "New",
@@ -68,6 +70,36 @@ export default function EnquiryFormModal({ ticket, masterData, companyDetails, o
         }
       : EMPTY_FORM
   );
+  // CRM (Service CRM) and Sales CRM live only on the client master (lto_client_master); tickets
+  // here carry no CRM. Both are read-only while creating a ticket (the DB trigger assigns them to a
+  // New client). Only an admin editing a ticket gets dropdowns, and only for a New service client:
+  // the change is saved through sss_set_new_client_crms (the same function Service-Support uses).
+  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  const [crmOptions, setCrmOptions] = useState([]);
+  const [salesCrmOptions, setSalesCrmOptions] = useState([]);
+  const [serviceCrmPick, setServiceCrmPick] = useState(null); // null = not changed
+  const [salesCrmPick, setSalesCrmPick] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetchCrmNames().then((list) => alive && setCrmOptions(list));
+    fetchSalesCrmNames().then((list) => alive && setSalesCrmOptions(list));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  // The company's client-master row (prefers a service row).
+  const masterRow = useMemo(() => {
+    const key = (newEnquiryData.companyName || "").trim().toLowerCase();
+    if (!key) return null;
+    const rows = companyDetails.filter((c) => (c.company_name || "").trim().toLowerCase() === key);
+    return rows.find((c) => c.category === "service") || rows[0] || null;
+  }, [newEnquiryData.companyName, companyDetails]);
+  const canEditCrms = isEditMode && isAdmin && !!masterRow && masterRow.category === "service" && masterRow.client_type === "New";
+  const isNewClientCreate = newEnquiryData.clientType === "New" && !isEditMode;
+  const serviceCrm = serviceCrmPick ?? (isNewClientCreate ? "Auto-assigned on save" : normCrm(masterRow?.service_crm_name));
+  const salesCrm = salesCrmPick ?? (isNewClientCreate ? "Auto-assigned on save" : normCrm(masterRow?.crm_name));
+  const withCurrent = (options, cur) => (cur && !options.includes(cur) ? [...options, cur] : options);
+
   const [newFormSelectedMachines, setNewFormSelectedMachines] = useState(() => machineList(ticket?.machines));
   const [showMachineDropdown, setShowMachineDropdown] = useState(false);
   const [machineSearchQuery, setMachineSearchQuery] = useState("");
@@ -230,12 +262,25 @@ export default function EnquiryFormModal({ ticket, masterData, companyDetails, o
           updated_by: userName || null,
         };
 
-        const { error } = await supabase
-          .from("inbound_tickets")
-          .update(updatePayload)
-          .eq("ticket_id", editingTicket.ticketId);
+        // The ticket itself, plus (admin, New service client only) the client master's CRMs.
+        const syncMaster =
+          canEditCrms && (serviceCrmPick || salesCrmPick)
+            ? supabase.rpc("sss_set_new_client_crms", {
+                p_company: newEnquiryData.companyName,
+                p_service_crm: serviceCrmPick,
+                p_sales_crm: salesCrmPick,
+              })
+            : Promise.resolve({ error: null });
+        const [{ error }, { error: masterError }] = await Promise.all([
+          supabase
+            .from("inbound_tickets")
+            .update(updatePayload)
+            .eq("ticket_id", editingTicket.ticketId),
+          syncMaster,
+        ]);
 
-        const result = error ? { success: false, error: error.message } : { success: true };
+        const failure = error || masterError;
+        const result = failure ? { success: false, error: failure.message } : { success: true };
 
         if (result.success) {
           toast({
@@ -397,6 +442,42 @@ export default function EnquiryFormModal({ ticket, masterData, companyDetails, o
                   onChange={(e) => setNewEnquiryData(prev => ({ ...prev, phoneNumber: e.target.value }))}
                   placeholder="Enter phone number"
                 />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="tk-crmName" className="text-sm">CRM</Label>
+                {canEditCrms ? (
+                  <Select onValueChange={setServiceCrmPick} value={serviceCrm || undefined}>
+                    <SelectTrigger id="tk-crmName">
+                      <SelectValue placeholder="Select CRM" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border border-gray-300 rounded-md shadow-lg">
+                      {withCurrent(crmOptions, serviceCrm).map((name) => (
+                        <SelectItem key={name} value={name}>{name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input id="tk-crmName" value={serviceCrm} readOnly tabIndex={-1} placeholder="-" className="bg-gray-100" />
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="tk-salesCrm" className="text-sm">Sales CRM</Label>
+                {canEditCrms ? (
+                  <Select onValueChange={setSalesCrmPick} value={salesCrm || undefined}>
+                    <SelectTrigger id="tk-salesCrm">
+                      <SelectValue placeholder="Select Sales CRM" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border border-gray-300 rounded-md shadow-lg">
+                      {withCurrent(salesCrmOptions, salesCrm).map((name) => (
+                        <SelectItem key={name} value={name}>{name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input id="tk-salesCrm" value={salesCrm} readOnly tabIndex={-1} placeholder="-" className="bg-gray-100" />
+                )}
               </div>
             </CardContent>
           </Card>
